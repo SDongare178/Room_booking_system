@@ -16,11 +16,7 @@ uri = "mongodb+srv://sudhanshdongare178_db_user:pjZRFup5KsigUq6@cluster0.7ubbhoc
 
 #create a new client and connect to the server
 client = MongoClient(uri, server_api=ServerApi('1'))
-db = client["A1-3165686"]
 
-rooms = db["rooms"]
-days = db["days"]
-bookings = db["bookings"]
 #send a ping to confirm a successful conncetion to the database
 try:
     client.admin.command('ping')
@@ -32,9 +28,11 @@ except Exception as e:
 app = FastAPI()
 
 #open up a database in MongoDB and open the collections we will need
-db = client['linking-object-id']
-user_collection = db['users']
-address_collection = db['address']
+db = client["A1-3165686"]
+
+rooms_collection = db["rooms"]
+days_collection = db["days"]
+bookings_collection = db["bookings"]
 
 #we need a request object to be able to talk to firebase for verifying user logins
 firebase_request_adapter = requests.Request()
@@ -45,6 +43,7 @@ templates = Jinja2Templates(directory='templates')
 
 #function that we will use to retrieve and return the document that represents this user
 #by using the ID of the firebase credentials. this function assumes that the credential =s have been checked first
+"""
 def getUser(user_token):
     #now that we have a user token we will try and retrieve a user documenr from MongoDB, if this is not a user document 
     #we will create one for the user
@@ -64,7 +63,7 @@ def getUser(user_token):
     #return the user document
     print(user)
     return user
-
+"""
 #function that we will use to validate an id_token, will return the user_token if valid, None if not 
 def validateFirebaseToken(id_token):
     #if we dont have a token then return None
@@ -91,38 +90,45 @@ async def root(request: Request):
     # for rendering the template at the end We have an error_messafe there is case you want to output an error to 
     # the user in the template
     id_token = request.cookies.get('token')
-    error_message = 'No error here'
     user_token = None
-    user = None
+    
 
     #check if we have a valid firebase login if not return the template with empty dara as we will show the login boc
-    user_token = validateFirebaseToken(id_token)
+    if id_token:
+        user_token = validateFirebaseToken(id_token)
     if not user_token:
         return templates.TemplateResponse('main.html', {'request': request, 'user_token': None, 'error_message': None, 'user_info': None})
 
+    rooms = list(rooms_collection.find())
+
+    return templates.TemplateResponse("main.html", {
+        "request": request,
+        "user_token": user_token,
+        "rooms": rooms
+    })
+
     #get the user document and render the template
-    user = getUser(user_token)
-    addresses = []
-    for address in user['address_list']:
-        address.append[address_collection.find_one({'_id' : address})]
-    return templates.TemplateResponse('main.html', {'request': request, 'user_token': user_token, 'error_message': error_message, 'user_info': user})
+    
 
 #add in a second route to show us a form for updating the name and age of the user
-@app.get('/update-user', response_class=HTMLResponse)
+@app.get('/add-room', response_class=HTMLResponse)
 async def updateForm(request: Request):
     id_token = request.cookies.get('token')
     user_token = validateFirebaseToken(id_token)
 
     if not user_token:
-        return RedirectResponse('/')
-    
+        return RedirectResponse('/', status_code = 303)
+    if rooms_collection.find_one({"name": room_name}):
+        return RedirectResponse("/", status_code=303)
     #get the user document and send it to the template that will show a basic form for updating this data
 
-    user = getUser(user_token)
-    return templates.TemplateResponse('update.html', {'request': request, 'user_token': user_token, 'error_message': None, 'user_info': user})
-
+    rooms_collection.insert_one({
+        "name": room_name,
+        "owner_id": user_token["uid"]
+         })
+    return RedirectResponse("/", status_code=303)
 #another version of the user route but this will accept a post request and will only redirect when finished
-@app.post('/update-user', response_class=RedirectResponse)
+"""@app.post('/update-user', response_class=RedirectResponse)
 async def updateFormPost(request: Request):
     #there should be a token Validate it and if invalid then return to /
     id_token = request.cookies.get('token')
@@ -138,3 +144,5 @@ async def updateFormPost(request: Request):
         {'$set': {'name': form['name'], 'age': form['age']}}
     )
     return RedirectResponse('/', status_code=status.HTTP_302_FOUND)
+    """
+
