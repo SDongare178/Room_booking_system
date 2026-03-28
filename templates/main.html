@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
     <head>
-        <title>MongoDB basics</title>
+        <title>CPA Booking System</title>
         <link type ='text/css' href="{{ url_for('static', path='/styles.css') }}" rel="stylesheet"/>
         <script type="module" src="{{ url_for('static', path='/firebase-login.js')}}"></script>
     </head>
@@ -23,14 +23,48 @@
                 <input type="text" name="room_name" placeholder="Room Name" required>
                 <button type="submit">Add Room</button>
             </form> 
+    
             
+            <h2>Rooms Booking</h2>
             {% for room in rooms %}
-                 <div>
-                    {{room.name}}
-                 </div>
-            {% endfor %}    
-             
-           
+            <div>
+                <strong>{{room.name}}</strong>
+                <form action="/book-room" method="post">
+                    <input type="hidden" name="room_id" value="{{room._id}}">
+                    <input type="date" name="date" required>
+                    <input type="time" name="start_time" required>
+                    <input type="time" name="end_time" required>
+                    <button type="submit">Book Room</button>
+                </form>
+                <div>
+                    <em>My bookings for this room:</em>
+                    {% for booking in bookings %}
+                        {% if booking.day_id %}
+                            <div>
+                                {{ booking.start_time }} - {{ booking.end_time }}
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </div> 
+            </div>
+
+
+            <hr>
+            {% endfor %}
+            <!-- bookingss made-->
+            <h2>Bookings</h2>
+
+            {% for booking in bookings %}
+            <div>
+                {{ booking.start_time }} - {{ booking.end_time }}
+
+                <form method="post" action="/delete-booking">
+                    <input type="hidden" name="booking_id" value="{{ b._id }}">
+                    <button type="submit">Delete</button>
+                </form><!-- delete button-->
+            </div>
+            {% endfor %}
+                       
          {% endif %}   
          
     </body>

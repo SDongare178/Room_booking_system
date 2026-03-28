@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -99,20 +99,28 @@ async def root(request: Request):
     if not user_token:
         return templates.TemplateResponse('main.html', {'request': request, 'user_token': None, 'error_message': None, 'user_info': None})
 
-    rooms = list(rooms_collection.find())
+    rooms = list(rooms_collection.find())#list from rooms database 
+    days = list(days_collection.find()) #lidt from day database
 
+    bookings = []
+    if user_token:
+        bookings = list(bookings_collection.find({"user_id": user_token["user_id"]}))  
+
+    
     return templates.TemplateResponse("main.html", {
         "request": request,
         "user_token": user_token,
-        "rooms": rooms
+        "rooms": rooms,
+        "bookings": bookings,
+        "days": days
     })
 
     #get the user document and render the template
     
 
 #add in a second route to show us a form for updating the name and age of the user
-@app.get('/add-room', response_class=HTMLResponse)
-async def updateForm(request: Request):
+@app.post('/add-room', response_class=HTMLResponse)
+async def addroom(request: Request, room_name: str = Form(...)):
     id_token = request.cookies.get('token')
     user_token = validateFirebaseToken(id_token)
 
@@ -120,29 +128,68 @@ async def updateForm(request: Request):
         return RedirectResponse('/', status_code = 303)
     if rooms_collection.find_one({"name": room_name}):
         return RedirectResponse("/", status_code=303)
-    #get the user document and send it to the template that will show a basic form for updating this data
 
     rooms_collection.insert_one({
         "name": room_name,
-        "owner_id": user_token["uid"]
+        "owner_id": user_token["user_id"]
          })
     return RedirectResponse("/", status_code=303)
 #another version of the user route but this will accept a post request and will only redirect when finished
-"""@app.post('/update-user', response_class=RedirectResponse)
-async def updateFormPost(request: Request):
+@app.post('/book-room', response_class=RedirectResponse)
+async def updateFormPost(request: Request, room_id: str =Form(...), date: str = Form(...), start_time: str = Form(...), end_time = Form(...)):
     #there should be a token Validate it and if invalid then return to /
     id_token = request.cookies.get('token')
     user_token = validateFirebaseToken(id_token)
     if not user_token:
-        return RedirectResponse('/')
+        return RedirectResponse('/', status_code=303)
+    
+    
+    
+    day = days_collection.find_one({
+        "room_id": room_id,
+        "date": date
+    })
+
+    if not day:
+        day_id = days_collection.insert_one({
+            "room_id": room_id,
+            "date": date
+        }).inserted_id
+    else:
+        day_id = day["_id"]
+
+    ##to avoid race condition
+    bookings = bookings_collection.find({"day_id": day_id})
+
+    for booking in bookings:
+        if not(end_time <= booking["start_time"] or start_time >= booking["end_time"]):
+            return RedirectResponse("/", status_code=303)        
     
     #pull the user document and we will modify he name and age and update it
-    user = getUser(user_token)
-    form = await request.form()
-    user_collection.update_one(
-        {'user_id': user['user_id']},
-        {'$set': {'name': form['name'], 'age': form['age']}}
-    )
-    return RedirectResponse('/', status_code=status.HTTP_302_FOUND)
-    """
 
+    bookings_collection.insert_one({
+        "day_id": day_id,
+        "user_id": user_token["user_id"],
+        "start_time": start_time,
+        "end_time": end_time
+    })
+
+
+
+    return RedirectResponse('/', status_code=status.HTTP_302_FOUND)    
+##delete booking
+@app.post("/delete-booking")
+async def delete_booking(request: Request, booking_id: str = Form(...)):
+
+    id_token = request.cookies.get("token")
+    user_token = validateFirebaseToken(id_token)
+
+    if not user_token:
+        return RedirectResponse("/", status_code=303)
+
+    # Delete booking using ObjectId conversion
+    bookings_collection.delete_one({
+        "_id": ObjectId(booking_id)
+    })
+
+    return RedirectResponse("/", status_code=303)
