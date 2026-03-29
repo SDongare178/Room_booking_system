@@ -20,7 +20,7 @@
 
             <h2>Add Room</h2>
             <form action="/add-room" method="post">
-                <input type="text" name="room_name" placeholder="Room Name" required>
+                <input type="text" name="room_name" required>
                 <button type="submit">Add Room</button>
             </form> 
     
@@ -36,16 +36,37 @@
                     <input type="time" name="end_time" required>
                     <button type="submit">Book Room</button>
                 </form>
+                <!--delete room -->
+                <form method="post" action="/delete-room">
+                    <input type="hidden" name="room_id" value="{{ room._id }}">
+                    <button type="submit">Delete Room</button>
+                </form>
+
+                <!-- booking for rooms-->
                 <div>
                     <em>My bookings for this room:</em>
+
                     {% for booking in bookings %}
-                        {% if booking.day_id %}
-                            <div>
-                                {{ booking.start_time }} - {{ booking.end_time }}
-                            </div>
-                        {% endif %}
+                        {% for day in days %}
+                            {% if day._id == booking.day_id and day.room_id == room._id %}
+                                <div>
+                                    {{ day.date }} : {{ booking.start_time }} - {{ booking.end_time }}
+
+                                    <!-- EDIT BUTTON -->
+                                    <form method="get" action="/edit-booking/{{ booking._id }}">
+                                        <button type="submit">Edit</button>
+                                    </form>
+
+                                    <!-- DELETE BOOKING -->
+                                    <form method="post" action="/delete-booking">
+                                        <input type="hidden" name="booking_id" value="{{ booking._id }}">
+                                        <button type="submit">Delete</button>
+                                    </form>
+                                </div>
+                            {% endif %}
+                        {% endfor %}
                     {% endfor %}
-                </div> 
+                </div>
             </div>
 
 
@@ -55,17 +76,26 @@
             <h2>Bookings</h2>
 
             {% for booking in bookings %}
-            <div>
-                {{ booking.start_time }} - {{ booking.end_time }}
+                {% for day in days %}
+                    {% if day._id == booking.day_id %}
+                        <div>
+                            {{ day.date }} {{ booking.start }} {{ booking.end }}
 
-                <form method="post" action="/delete-booking">
-                    <input type="hidden" name="booking_id" value="{{ b._id }}">
-                    <button type="submit">Delete</button>
-                </form><!-- delete button-->
-            </div>
+                            <form method="get" action="/edit-booking/{{ booking._id }}">
+                                <button>Edit</button>
+                            </form>
+
+                            <form method="post" action="/delete-booking">
+                                <input type="hidden" name="booking_id" value="{{ booking._id }}">
+                                <button>Delete</button>
+                            </form>
+
+                        </div>
+                    {% endif %}
+                {% endfor %}
             {% endfor %}
-                       
-         {% endif %}   
-         
+
+        {% endif %}   
+                
     </body>
 </html>
