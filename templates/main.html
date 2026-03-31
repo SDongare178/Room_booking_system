@@ -18,6 +18,13 @@
          -token object that was passed in , we will aslso show the user the documner that has a name and age-->
          {% if user_token %}
 
+            <h2>Filter by Day</h2>
+            <form method="post" action="/filter-by-day">
+                <input type="date" name="date">
+                <button type="submit">Filter</button>
+            </form>
+
+
             <h2>Add Room</h2>
             <form action="/add-room" method="post">
                 <input type="text" name="room_name" required>
@@ -28,7 +35,9 @@
             <h2>Rooms Booking</h2>
             {% for room in rooms %}
             <div>
-                <strong>{{room.name}}</strong>
+                <a href="/room/{{ room._id }}">{{ room.name }}</a>
+
+                <!--booko room -->
                 <form action="/book-room" method="post">
                     <input type="hidden" name="room_id" value="{{room._id}}">
                     <input type="date" name="date" required>
@@ -36,6 +45,7 @@
                     <input type="time" name="end_time" required>
                     <button type="submit">Book Room</button>
                 </form>
+
                 <!--delete room -->
                 <form method="post" action="/delete-room">
                     <input type="hidden" name="room_id" value="{{ room._id }}">
@@ -79,7 +89,7 @@
                 {% for day in days %}
                     {% if day._id == booking.day_id %}
                         <div>
-                            {{ day.date }} {{ booking.start }} {{ booking.end }}
+                            {{ day.date }} {{ booking.start_time }} {{ booking.end_time }}
 
                             <form method="get" action="/edit-booking/{{ booking._id }}">
                                 <button>Edit</button>
@@ -94,6 +104,18 @@
                     {% endif %}
                 {% endfor %}
             {% endfor %}
+
+            {% if this_room_id %}
+
+            <h2>Room Occupancy (Next 5 Days)</h2>
+
+            {% for i in occupancy %}
+                <div>
+                    {{ i.date }} {{ i.occupancy }}%
+                </div>
+            {% endfor %}
+
+            {% endif %}
 
         {% endif %}   
                 

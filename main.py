@@ -83,6 +83,32 @@ def validateFirebaseToken(id_token):
     #retutn the token to the caller
     return user_token
 
+
+def checkClash(day_id, start_time, end_time, ignore_booking_id=None):
+
+    # convert input times
+    start = datetime.datetime.strptime(start_time, "%H:%M")
+    end = datetime.datetime.strptime(end_time, "%H:%M")
+
+    # invalid time
+    if start >= end:
+        return True
+
+    bookings = bookings_collection.find({"day_id": day_id})
+
+    for booking in bookings:
+        # skip same booking when editing
+        if ignore_booking_id and str(booking["_id"]) == ignore_booking_id:
+            continue
+
+        start_present = datetime.datetime.strptime(booking["start_time"], "%H:%M")
+        end_present = datetime.datetime.strptime(booking["end_time"], "%H:%M")
+
+        if not (end <= start_present or start >= end_present):
+            return True
+
+    return False
+
 #root of the application that will be responsible for login and logout and display the details of the user 
 @app.get("/", response_class=HTMLResponse)
 async def root(request: Request):
@@ -102,6 +128,9 @@ async def root(request: Request):
     rooms = list(rooms_collection.find())#list from rooms database 
     days = list(days_collection.find()) #lidt from day database
 
+
+
+
     bookings = []
     if user_token:
         bookings = list(bookings_collection.find({"user_id": user_token["user_id"]}))  
@@ -120,28 +149,32 @@ async def root(request: Request):
 
 #add in a second route to show us a form for updating the name and age of the user
 @app.post('/add-room', response_class=HTMLResponse)
-async def addroom(request: Request, room_name: str = Form(...)):
+async def addRoom(request: Request, room_name: str = Form(...)):
     id_token = request.cookies.get('token')
     user_token = validateFirebaseToken(id_token)
 
     if not user_token:
-        return RedirectResponse('/', status_code = 303)
+        return RedirectResponse('/', status_code=status.HTTP_302_FOUND)
+    
+    room_name = room_name.strip().lower()
     if rooms_collection.find_one({"name": room_name}):
-        return RedirectResponse("/", status_code=303)
-
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+    
     rooms_collection.insert_one({
-        "name": room_name,
+        "name": room_name.strip().lower(),
         "owner_id": user_token["user_id"]
          })
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+
 #another version of the user route but this will accept a post request and will only redirect when finished
+
 @app.post('/book-room', response_class=RedirectResponse)
-async def updateFormPost(request: Request, room_id: str =Form(...), date: str = Form(...), start_time: str = Form(...), end_time = Form(...)):
+async def bookRoom(request: Request, room_id: str =Form(...), date: str = Form(...), start_time: str = Form(...), end_time = Form(...)):
     #there should be a token Validate it and if invalid then return to /
     id_token = request.cookies.get('token')
     user_token = validateFirebaseToken(id_token)
     if not user_token:
-        return RedirectResponse('/', status_code=303)
+        return RedirectResponse('/', status_code=status.HTTP_302_FOUND)
     
     
     
@@ -159,12 +192,8 @@ async def updateFormPost(request: Request, room_id: str =Form(...), date: str = 
         day_id = day["_id"]
 
     ##to avoid race condition
-    bookings = bookings_collection.find({"day_id": day_id})
-
-    for booking in bookings:
-        if not(end_time <= booking["start_time"] or start_time >= booking["end_time"]):
-            return RedirectResponse("/", status_code=303)        
-    
+    if checkClash(day_id, start_time, end_time):
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
     #pull the user document and we will modify he name and age and update it
 
     bookings_collection.insert_one({
@@ -180,34 +209,38 @@ async def updateFormPost(request: Request, room_id: str =Form(...), date: str = 
 
 
 @app.post("/delete-room")
-async def delete_room(request: Request, room_id: str = Form(...)):
+async def deleteRoom(request: Request, room_id: str = Form(...)):
     # Get user token
     id_token = request.cookies.get("token")
     user_token = validateFirebaseToken(id_token)
 
     # If not logged in
     if not user_token:
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
     # Get room
     room = rooms_collection.find_one({"_id": ObjectId(room_id)})
 
+    if not room:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+
     # Check ownership
-    if room["owner_id"] != user_token["uid"]:
-        return RedirectResponse("/", status_code=303)
+    if room["owner_id"] != user_token["user_id"]:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
     # Get all days for room
-    days = list(days_collection.find({"room_id": room_id}))
+    this_room_days = list(days_collection.find({"room_id": room_id}))
 
     # Check if any bookings exist
-    for d in days:
-        if bookings_collection.find_one({"day_id": d["_id"]}):
-            return RedirectResponse("/", status_code=303)
+    for day in this_room_days:
+        if bookings_collection.find_one({"day_id": day["_id"]}):
+            return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
     # Delete room
     rooms_collection.delete_one({"_id": ObjectId(room_id)})
+    days_collection.delete_many({"room_id": room_id})
 
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
 
 
@@ -216,35 +249,43 @@ async def delete_room(request: Request, room_id: str = Form(...)):
 
 ##delete booking
 @app.post("/delete-booking")
-async def delete_booking(request: Request, booking_id: str = Form(...)):
+async def deleteBooking(request: Request, booking_id: str = Form(...)):
 
     id_token = request.cookies.get("token")
     user_token = validateFirebaseToken(id_token)
 
     if not user_token:
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
-    # Delete booking using ObjectId conversion
+    # delete booking using ObjectId conversion
     bookings_collection.delete_one({
-        "_id": ObjectId(booking_id)
+        "_id": ObjectId(booking_id),
+        "user_id": user_token["user_id"]
     })
+    
 
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
 ##edit bookings
-@app.get("/edit-booking/{booking_id}", response_class=HTMLResponse)
-async def edit_booking(request: Request, booking_id: str):
+@app.get('/edit-booking/{booking_id}', response_class=HTMLResponse)
+async def editBooking(request: Request, booking_id: str):
 
     id_token = request.cookies.get("token")
     user_token = validateFirebaseToken(id_token)
 
     if not user_token:
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
     
-    booking = bookings_collection.find_one({"_id": ObjectId(booking_id)})
+    booking = bookings_collection.find_one({
+        "_id": ObjectId(booking_id),
+        "user_id": user_token["user_id"]
+        })
+    if not booking:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
     day = days_collection.find_one({"_id": booking["day_id"]})
+
 
     return templates.TemplateResponse("editBooking.html", {
         "request": request,
@@ -253,16 +294,24 @@ async def edit_booking(request: Request, booking_id: str):
     })
 
 ##booking udate
-@app.post('/edit-booking')
-async def updateFormPost(request: Request, booking_id: str =Form(...), date: str = Form(...), start_time: str = Form(...), end_time = Form(...)):
+@app.post("/edit-booking")
+async def postEditBooking(request: Request, booking_id: str =Form(...), date: str = Form(...), start_time: str = Form(...), end_time = Form(...)):
     #there should be a token Validate it and if invalid then return to /
     id_token = request.cookies.get('token')
     user_token = validateFirebaseToken(id_token)
     if not user_token:
-        return RedirectResponse('/', status_code=303)
+        return RedirectResponse('/', status_code=status.HTTP_302_FOUND)
     
-    booking = bookings_collection.find_one({"_id": ObjectId(booking_id)})
-    day = days_collection.find_one({"_id": booking["day_id"]})
+    booking = bookings_collection.find_one({
+        "_id": ObjectId(booking_id),
+        "user_id": user_token["user_id"]
+        })
+    if not booking:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+    
+    day = days_collection.find_one({
+        "_id": booking["day_id"]
+        })
 
     
     new_day = days_collection.find_one({
@@ -271,32 +320,126 @@ async def updateFormPost(request: Request, booking_id: str =Form(...), date: str
     })
 
     if not new_day:
-        day_id = days_collection.insert_one({
+        new_day_id = days_collection.insert_one({
             "room_id": day["room_id"],
             "date": date
         }).inserted_id
     else:
         new_day_id = new_day["_id"]
 
-    
-    bookings = bookings_collection.find({"day_id": new_day_id})
-    ##to avoid race condition
-    for booking in bookings:
-        if not(end_time <= booking["start_time"] or start_time >= booking["end_time"]):
-            return RedirectResponse("/", status_code=303)        
-    
-    #pull the user document and we will modify he name and age and update it
+    if checkClash(new_day_id, start_time, end_time, booking_id):
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)       
 
-    # UPDATE booking
+    # update booking
     bookings_collection.update_one(
-        {"_id": ObjectId(booking_id)},
+        {"_id": ObjectId(booking_id),
+        "user_id": user_token["user_id"]},
         {
             "$set": {
                 "day_id": new_day_id,
-                "start": start_time,
-                "end": end_time
+                "start_time": start_time,
+                "end_time": end_time
             }
         }
     )
 
-    return RedirectResponse("/", status_code=303)    
+    return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+
+
+##filter for days
+@app.post("/filter-by-day")
+async def fiterByDay(request: Request, date: str = Form(...)):
+    #there should be a token Validate it and if invalid then return to /
+    id_token = request.cookies.get('token')
+    user_token = validateFirebaseToken(id_token)
+    if not user_token:
+        return RedirectResponse('/', status_code=status.HTTP_302_FOUND)
+    
+    rooms = list(rooms_collection.find())
+    days = list(days_collection.find({"date": date}))
+
+    day_id = [day["_id"] for day in days]
+    
+    bookings = list(bookings_collection.find({
+        "day_id": {"$in":day_id}
+    }))
+
+    return templates.TemplateResponse("main.html", {
+        "request": request,
+        "user_token": user_token,
+        "rooms": rooms,
+        "days": days,
+        "bookings": bookings
+    })
+
+
+#function to calculate 5 day occupancy
+def occupancyPercent(room_id):
+
+    result = []
+    today = datetime.date.today()
+
+    for i in range(5):
+        current_day = str(today + datetime.timedelta(days=i))
+        
+
+        day = days_collection.find_one({
+            "room_id": room_id,
+            "date": current_day
+        })
+
+        total_minutes = 0
+
+        if day:
+            bookings = bookings_collection.find({"day_id": day["_id"]})
+
+            for booking in bookings:
+                start_time = datetime.datetime.strptime(booking["start_time"], "%H:%M")
+                end_time = datetime.datetime.strptime(booking["end_time"], "%H:%M")
+
+                total_minutes += (end_time - start_time).seconds / 60
+
+        occupancy = (total_minutes / 540) * 100
+
+        result.append({
+            "date": current_day,
+            "occupancy": round(occupancy, 2)
+        })
+
+    return result
+
+@app.get("/room/{room_id}", response_class=HTMLResponse)
+async def roomDetails(request: Request, room_id: str):
+
+    id_token = request.cookies.get("token")
+    user_token = validateFirebaseToken(id_token)
+
+    if not user_token:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+
+    
+    rooms = list(rooms_collection.find({"_id": ObjectId(room_id)}))
+    days = list(days_collection.find({"room_id": room_id}))
+    day_id = [day["_id"] for day in days]
+
+    bookings = list(bookings_collection.find({"day_id": {"$in" : day_id}}))
+
+    occupancy = occupancyPercent(room_id)
+   
+
+    return templates.TemplateResponse("main.html", {
+        "request": request,
+        "user_token": user_token,
+        "rooms": rooms,
+        "days": days,
+        "bookings": bookings,
+        "this_room_id": room_id,
+        "occupancy": occupancy
+    })
+
+
+
+
+    
+
+
