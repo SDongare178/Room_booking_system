@@ -161,7 +161,7 @@ async def addRoom(request: Request, room_name: str = Form(...)):
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
     
     rooms_collection.insert_one({
-        "name": room_name.strip().lower(),
+        "name": room_name,
         "owner_id": user_token["user_id"]
          })
     return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
@@ -312,7 +312,8 @@ async def postEditBooking(request: Request, booking_id: str =Form(...), date: st
     day = days_collection.find_one({
         "_id": booking["day_id"]
         })
-
+    if not day:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
     
     new_day = days_collection.find_one({
         "room_id": day["room_id"],
@@ -329,6 +330,8 @@ async def postEditBooking(request: Request, booking_id: str =Form(...), date: st
 
     if checkClash(new_day_id, start_time, end_time, booking_id):
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)       
+
+
 
     # update booking
     bookings_collection.update_one(
@@ -348,7 +351,7 @@ async def postEditBooking(request: Request, booking_id: str =Form(...), date: st
 
 ##filter for days
 @app.post("/filter-by-day")
-async def fiterByDay(request: Request, date: str = Form(...)):
+async def filterByDay(request: Request, date: str = Form(...)):
     #there should be a token Validate it and if invalid then return to /
     id_token = request.cookies.get('token')
     user_token = validateFirebaseToken(id_token)
@@ -361,7 +364,8 @@ async def fiterByDay(request: Request, date: str = Form(...)):
     day_id = [day["_id"] for day in days]
     
     bookings = list(bookings_collection.find({
-        "day_id": {"$in":day_id}
+        "day_id": {"$in":day_id},
+        "user_id": user_token["user_id"]
     }))
 
     return templates.TemplateResponse("main.html", {
@@ -422,7 +426,10 @@ async def roomDetails(request: Request, room_id: str):
     days = list(days_collection.find({"room_id": room_id}))
     day_id = [day["_id"] for day in days]
 
-    bookings = list(bookings_collection.find({"day_id": {"$in" : day_id}}))
+    bookings = list(bookings_collection.find({
+        "day_id": {"$in" : day_id},
+        "user_id": user_token["user_id"]
+        }))
 
     occupancy = occupancyPercent(room_id)
    
