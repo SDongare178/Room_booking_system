@@ -128,20 +128,22 @@ async def root(request: Request):
     rooms = list(rooms_collection.find())#list from rooms database 
     days = list(days_collection.find()) #lidt from day database
 
-
-
+    room_map = {str(room["_id"]): room["name"] for room in rooms}
+    day_map = {str(day["_id"]): day for day in days}
 
     bookings = []
     if user_token:
-        bookings = list(bookings_collection.find({"user_id": user_token["user_id"]}))  
+        bookings = list(bookings_collection.find({"user_id": user_token["user_id"]}).sort("start_time", 1))  
 
-    
     return templates.TemplateResponse("main.html", {
         "request": request,
         "user_token": user_token,
         "rooms": rooms,
         "bookings": bookings,
-        "days": days
+        "days": days,
+        "room_map": room_map,
+        "day_map": day_map,
+        "error_message": None  
     })
 
     #get the user document and render the template
@@ -156,7 +158,7 @@ async def addRoom(request: Request, room_name: str = Form(...)):
     if not user_token:
         return RedirectResponse('/', status_code=status.HTTP_302_FOUND)
     
-    room_name = room_name.strip().lower()
+    room_name = room_name.strip()
     if rooms_collection.find_one({"name": room_name}):
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
     
@@ -176,25 +178,49 @@ async def bookRoom(request: Request, room_id: str =Form(...), date: str = Form(.
     if not user_token:
         return RedirectResponse('/', status_code=status.HTTP_302_FOUND)
     
-    
-    
-    day = days_collection.find_one({
-        "room_id": room_id,
-        "date": date
-    })
+    rooms = list(rooms_collection.find())
+    all_days = list(days_collection.find())
+    room_map = {str(room["_id"]): room["name"] for room in rooms}
+    day_map  = {str(day["_id"]): day for day in all_days}
 
+    bookings = list(bookings_collection.find({"user_id": user_token["user_id"]}))
+
+    def error(msg):
+        return templates.TemplateResponse("main.html", {
+            "request": request,
+            "user_token": user_token,
+            "rooms": rooms,
+            "days": all_days,
+            "bookings": bookings,
+            "room_map": room_map,   
+            "day_map": day_map, 
+            "error_message": msg
+        })
+
+    # Validate times
+    try:
+        start = datetime.datetime.strptime(start_time, "%H:%M")
+        end   = datetime.datetime.strptime(end_time,   "%H:%M")
+    except ValueError:
+        return error("Invalid time format.")
+
+    if start >= end:
+        return error("Start time must be before end time.")
+
+    if start.hour < 9 or end.hour > 18 or (end.hour == 18 and end.minute > 0):
+        return error("Bookings must be between 09:00 and 18:00.")
+
+    # Get or create day
+    day = days_collection.find_one({"room_id": ObjectId(room_id), "date": date})
     if not day:
         day_id = days_collection.insert_one({
-            "room_id": room_id,
-            "date": date
+            "room_id": ObjectId(room_id), "date": date
         }).inserted_id
     else:
         day_id = day["_id"]
 
-    ##to avoid race condition
     if checkClash(day_id, start_time, end_time):
-        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
-    #pull the user document and we will modify he name and age and update it
+        return error("That time slot clashes with an existing booking. Please choose another time.")
 
     bookings_collection.insert_one({
         "day_id": day_id,
@@ -203,9 +229,9 @@ async def bookRoom(request: Request, room_id: str =Form(...), date: str = Form(.
         "end_time": end_time
     })
 
-
-
-    return RedirectResponse('/', status_code=status.HTTP_302_FOUND) 
+    return RedirectResponse('/', status_code=status.HTTP_302_FOUND)
+    
+     
 
 
 @app.post("/delete-room")
@@ -229,7 +255,7 @@ async def deleteRoom(request: Request, room_id: str = Form(...)):
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
     # Get all days for room
-    this_room_days = list(days_collection.find({"room_id": room_id}))
+    this_room_days = list(days_collection.find({"room_id": ObjectId(room_id)}))
 
     # Check if any bookings exist
     for day in this_room_days:
@@ -238,7 +264,7 @@ async def deleteRoom(request: Request, room_id: str = Form(...)):
 
     # Delete room
     rooms_collection.delete_one({"_id": ObjectId(room_id)})
-    days_collection.delete_many({"room_id": room_id})
+    days_collection.delete_many({"room_id": ObjectId(room_id)})
 
     return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
@@ -283,6 +309,8 @@ async def editBooking(request: Request, booking_id: str):
         })
     if not booking:
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+
+    
 
     day = days_collection.find_one({"_id": booking["day_id"]})
 
@@ -331,6 +359,17 @@ async def postEditBooking(request: Request, booking_id: str =Form(...), date: st
     if checkClash(new_day_id, start_time, end_time, booking_id):
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)       
 
+    try:
+        start = datetime.datetime.strptime(start_time, "%H:%M")
+        end   = datetime.datetime.strptime(end_time, "%H:%M")
+    except ValueError:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+
+    if start >= end:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+
+    if start.hour < 9 or end.hour > 18 or (end.hour == 18 and end.minute > 0):
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
 
     # update booking
@@ -364,16 +403,22 @@ async def filterByDay(request: Request, date: str = Form(...)):
     day_id = [day["_id"] for day in days]
     
     bookings = list(bookings_collection.find({
-        "day_id": {"$in":day_id},
-        "user_id": user_token["user_id"]
-    }))
+        "day_id": {"$in":day_id}
+    }).sort("start_time", 1))
+    
+    all_days = list(days_collection.find())
+    room_map = {str(room["_id"]): room["name"] for room in rooms}
+    day_map  = {str(day["_id"]): day for day in all_days}
 
     return templates.TemplateResponse("main.html", {
         "request": request,
         "user_token": user_token,
         "rooms": rooms,
-        "days": days,
-        "bookings": bookings
+        "days": all_days,
+        "bookings": bookings,
+        "room_map": room_map,
+        "day_map": day_map,
+        "error_message": None
     })
 
 
@@ -388,7 +433,7 @@ def occupancyPercent(room_id):
         
 
         day = days_collection.find_one({
-            "room_id": room_id,
+            "room_id": ObjectId(room_id),
             "date": current_day
         })
 
@@ -422,29 +467,116 @@ async def roomDetails(request: Request, room_id: str):
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
     
-    rooms = list(rooms_collection.find({"_id": ObjectId(room_id)}))
-    days = list(days_collection.find({"room_id": room_id}))
+    room = (rooms_collection.find_one({"_id":ObjectId(room_id)}))
+    if not room:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+    
+    days = list(days_collection.find({"room_id": ObjectId(room_id)}))
     day_id = [day["_id"] for day in days]
 
     bookings = list(bookings_collection.find({
-        "day_id": {"$in" : day_id},
-        "user_id": user_token["user_id"]
-        }))
+        "day_id": {"$in" : day_id}
+        }).sort("start_time", 1))
+    
+    room_map = {str(room["_id"]): room["name"]}  # only one room
+    day_map = {str(d["_id"]): d for d in days}
 
     occupancy = occupancyPercent(room_id)
-   
+    free_slot = freeSlot(room_id)
+    calendar = calendarView(room_id)
+
 
     return templates.TemplateResponse("main.html", {
         "request": request,
         "user_token": user_token,
-        "rooms": rooms,
+        "room": room,
         "days": days,
         "bookings": bookings,
+        "room_map": room_map,
+        "day_map": day_map,
         "this_room_id": room_id,
-        "occupancy": occupancy
+        "occupancy": occupancy,
+        "free_slot": free_slot,
+        "calendar": calendar
     })
 
 
+def freeSlot(room_id):
+    result = []
+    today = datetime.date.today()
+
+    for i in range(5):
+        current_day = str(today + datetime.timedelta(days=i))
+
+        day = days_collection.find_one({
+            "room_id": ObjectId(room_id),
+            "date": current_day
+        })
+
+        bookings = []
+        if day:
+            bookings = list(bookings_collection.find({
+                "day_id": day["_id"]
+            }).sort("start_time", 1))
+
+        current_time = datetime.datetime.strptime("09:00", "%H:%M")
+        end_of_day = datetime.datetime.strptime("18:00", "%H:%M")
+
+        found_slot = None
+
+        for booking in bookings:
+            start = datetime.datetime.strptime(booking["start_time"], "%H:%M")
+            end = datetime.datetime.strptime(booking["end_time"], "%H:%M")
+
+            if current_time < start:
+                found_slot = current_time.strftime("%H:%M")
+                break
+
+            current_time = max(current_time, end)
+
+        if not found_slot:
+            if current_time < end_of_day:
+                found_slot = current_time.strftime("%H:%M")
+            else:
+                found_slot = "No availability"
+
+        result.append({
+            "date": current_day,
+            "earliest": found_slot
+        })
+
+    return result
+
+
+def calendarView(room_id):
+
+    result = []
+    today = datetime.date.today()
+
+    for i in range(5):
+        current_day = str(today + datetime.timedelta(days=i))
+
+        day = days_collection.find_one({
+            "room_id": ObjectId(room_id),
+            "date": current_day
+        })
+
+        bookings_list = []
+
+        if day:
+            bookings = list(bookings_collection.find({
+                "day_id": day["_id"]
+            }).sort("start_time", 1))
+
+            for b in bookings:
+                bookings_list.append(f"{b['start_time']} - {b['end_time']}")
+
+        result.append({
+            "date": current_day,
+            "bookings": bookings_list
+        })
+
+    return result
 
 
     

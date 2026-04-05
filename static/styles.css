@@ -2,3 +2,15 @@ body {
     font-family: "helvetica", sans-sans-serif;
     text-align: center;
 }
+
+.high {
+    color: red;
+}
+
+.medium {
+    color: orange;
+}
+
+.low {
+    color: green;
+}

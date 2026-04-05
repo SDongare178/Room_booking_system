@@ -17,6 +17,9 @@
         <!-- if we have a logged in user show the user email address from the user
          -token object that was passed in , we will aslso show the user the documner that has a name and age-->
          {% if user_token %}
+            {% if error_message %}
+                <p style="color:red">{{ error_message }}</p>
+            {% endif %}
 
             <h2>Filter by Day</h2>
             <form method="post" action="/filter-by-day">
@@ -37,7 +40,7 @@
             <div>
                 <a href="/room/{{ room._id }}">{{ room.name }}</a>
 
-                <!--booko room -->
+                <!--book room -->
                 <form action="/book-room" method="post">
                     <input type="hidden" name="room_id" value="{{room._id}}">
                     <input type="date" name="date" required>
@@ -47,18 +50,22 @@
                 </form>
 
                 <!--delete room -->
+                {% if room.owner_id == user_token.user_id %}
                 <form method="post" action="/delete-room">
                     <input type="hidden" name="room_id" value="{{ room._id }}">
                     <button type="submit">Delete Room</button>
                 </form>
-
+                {% endif %}
                 <!-- booking for rooms-->
                 <div>
-                    <em>My bookings for this room:</em>
+                    <em>Bookings for this room:</em>
 
+                    {% set found = false %}
                     {% for booking in bookings %}
-                        {% for day in days %}
-                            {% if day._id == booking.day_id and day.room_id == room._id %}
+                        {% set day = day_map[booking.day_id|string] %}
+                        {% if day.room_id|string == room._id|string %}
+                            {% set found = true %}
+                            
                                 <div>
                                     {{ day.date }} : {{ booking.start_time }} - {{ booking.end_time }}
 
@@ -68,55 +75,100 @@
                                     </form>
 
                                     <!-- DELETE BOOKING -->
+                                    {% if booking.user_id == user_token.user_id %}
                                     <form method="post" action="/delete-booking">
                                         <input type="hidden" name="booking_id" value="{{ booking._id }}">
                                         <button type="submit">Delete</button>
                                     </form>
+                                    {% endif %}
                                 </div>
+                                
                             {% endif %}
                         {% endfor %}
-                    {% endfor %}
+                    {% if not found %}
+                        <p>No bookings for this room</p>
+                    {% endif %}
                 </div>
             </div>
-
 
             <hr>
             {% endfor %}
             <!-- bookingss made-->
             <h2>Bookings</h2>
 
-            {% for booking in bookings %}
-                {% for day in days %}
-                    {% if day._id == booking.day_id %}
-                        <div>
-                            {{ day.date }} {{ booking.start_time }} {{ booking.end_time }}
+                {% if bookings|length == 0 %}
+                    <p>No bookings yet</p>
+                {% else %}
+                    {% for booking in bookings %}
+                        {% set day = day_map[booking.day_id|string] %}
+                        {% set room_name = room_map[day.room_id|string] %}
 
+                        <div>
+                            {{ room_name }} | 
+                            {{ day.date }} | {{ booking.start_time }} - {{ booking.end_time }}
+                            
+                            {% if booking.user_id == user_token.user_id %}
                             <form method="get" action="/edit-booking/{{ booking._id }}">
                                 <button>Edit</button>
                             </form>
-
+                                    
+                            
                             <form method="post" action="/delete-booking">
                                 <input type="hidden" name="booking_id" value="{{ booking._id }}">
                                 <button>Delete</button>
                             </form>
-
-                        </div>
-                    {% endif %}
-                {% endfor %}
-            {% endfor %}
-
+                            {% endif %}
+                            </div>
+                    {% endfor %}                        
+                {% endif %}       
+                       
             {% if this_room_id %}
+            <h2>Room Details</h2>
 
+                                     
             <h2>Room Occupancy (Next 5 Days)</h2>
 
             {% for i in occupancy %}
                 <div>
-                    {{ i.date }} {{ i.occupancy }}%
+                    <strong>{{ i.date }}</strong> → 
+                    {% if i.occupancy > 80 %}
+                        <span class="high">{{ i.occupancy }}%</span>
+                    {% elif i.occupancy > 50 %}
+                        <span class="medium">{{ i.occupancy }}%</span>
+                    {% else %}
+                        <span class="low">{{ i.occupancy }}%</span>
+                    {% endif %}
                 </div>
             {% endfor %}
 
-            {% endif %}
+            <h2>Earliest Available Slot (Next 5 Days)</h2>
+            {% for slot in free_slot %}
+                <div>
+                    {{ slot.date }} :
+                    {% if slot.earliest == "No availability" %}
+                        <span style="color:red;">Fully booked</span>
+                    {% else %}
+                        {{ slot.earliest }}
+                    {% endif %}
+                </div>
+            {% endfor %}
+            <h2>Calendar View (Next 5 Days)</h2>
 
+            {% for c in calendar %}
+                <div>
+                    <strong>{{ c.date }}</strong><br>
+
+                    {% if c.bookings %}
+                        {% for booking in c.bookings %}
+                            {{ booking }}<br>
+                        {% endfor %}
+                    {% else %}
+                        No bookings
+                    {% endif %}
+                </div>
+                <hr>
+            {% endfor %}    
+            {% endif %}    
         {% endif %}   
                 
     </body>
