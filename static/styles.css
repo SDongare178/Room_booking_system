@@ -1,16 +1,426 @@
-body {
-    font-family: "helvetica", sans-sans-serif;
-    text-align: center;
+
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
 }
 
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    background-color: #f8f9fa;
+    color: #333;
+}
+
+#login-box {
+    background: #0b1672;
+    color: white;
+    padding: 20px;
+    text-align: center;
+    border-bottom: 4px solid #FEBE10;
+}
+
+#login-box input {
+    padding: 8px 12px;
+    margin: 5px;
+    border: none;
+    border-radius: 5px;
+    width: 200px;
+}
+
+#login-box button {
+    padding: 8px 18px;
+    margin: 5px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+    background: #FEBE10;
+    color: #0b1672;
+    transition: background 0.3s ease;
+}
+
+#login-box button:hover {
+    background: #1bc7d1;
+    color: white;
+}
+
+#sign-out {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    background: #0b1672;
+    color: #FEBE10;
+    border: none;
+    border-bottom: 4px solid #FEBE10;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    text-align: right;
+    padding-right: 30px;
+    transition: background 0.3s ease;
+}
+
+#sign-out:hover {
+    background: #1bc7d1;
+    color: white;
+}
+
+/* ============================================
+   PAGE WRAPPER
+   ============================================ */
+
+.page-content {
+    max-width: 1000px;
+    margin: 30px auto;
+    padding: 0 20px;
+}
+
+/* ============================================
+   HEADINGS
+   ============================================ */
+
+h2 {
+    color: #0b1672;
+    border-left: 5px solid #FEBE10;
+    padding-left: 12px;
+    margin: 30px 0 15px 0;
+    font-size: 20px;
+}
+
+h3 {
+    color: #0b1672;
+    margin: 10px 0;
+    font-size: 16px;
+}
+
+/* ============================================
+   ERROR MESSAGE
+   ============================================ */
+
+p[style*="color:red"] {
+    background: #ffe0e0;
+    border-left: 5px solid red;
+    padding: 10px 15px;
+    border-radius: 5px;
+    margin-bottom: 15px;
+}
+
+/* ============================================
+   FORMS - General
+   ============================================ */
+
+form {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin: 5px 0;
+}
+
+input[type="text"],
+input[type="date"],
+input[type="time"],
+input[type="email"],
+input[type="password"],
+input[type="number"] {
+    padding: 8px 12px;
+    border: 2px solid #ccc;
+    border-radius: 5px;
+    font-size: 14px;
+    transition: border 0.3s ease;
+}
+
+input[type="text"]:focus,
+input[type="date"]:focus,
+input[type="time"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus {
+    border-color: #0b1672;
+    outline: none;
+}
+
+/* ============================================
+   BUTTONS - General
+   ============================================ */
+
+button,
+input[type="submit"] {
+    padding: 8px 18px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 14px;
+    transition: background 0.3s ease, transform 0.1s ease;
+}
+
+/* Primary button - navy */
+button[type="submit"],
+input[type="submit"] {
+    background: #0b1672;
+    color: white;
+}
+
+button[type="submit"]:hover,
+input[type="submit"]:hover {
+    background: #1bc7d1;
+    transform: scale(1.03);
+}
+
+/* Delete button - red tone */
+form[action*="delete"] button {
+    background: #c0392b;
+    color: white;
+}
+
+form[action*="delete"] button:hover {
+    background: #e74c3c;
+    transform: scale(1.03);
+}
+
+/* Edit button - gold */
+form[action*="edit"] button {
+    background: #FEBE10;
+    color: #0b1672;
+}
+
+form[action*="edit"] button:hover {
+    background: #e0a800;
+    transform: scale(1.03);
+}
+
+/* Filter button */
+form[action*="filter"] button {
+    background: #0b1672;
+    color: white;
+}
+
+form[action*="filter"] button:hover {
+    background: #1bc7d1;
+}
+
+/* ============================================
+   ROOM CARDS
+   ============================================ */
+
+.room-card {
+    background: white;
+    border-radius: 10px;
+    border-left: 5px solid #0b1672;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+/* Room name link */
+.room-card a,
+a[href*="/room/"] {
+    font-size: 18px;
+    font-weight: bold;
+    color: #0b1672;
+    text-decoration: none;
+    display: inline-block;
+    margin-bottom: 10px;
+}
+
+.room-card a:hover,
+a[href*="/room/"]:hover {
+    color: #1bc7d1;
+    text-decoration: underline;
+}
+
+hr {
+    border: none;
+    border-top: 2px solid #FEBE10;
+    margin: 20px 0;
+}
+
+/* ============================================
+   BOOKING LIST ITEMS
+   ============================================ */
+
+.booking-item {
+    background: white;
+    border-radius: 8px;
+    padding: 12px 18px;
+    margin: 8px 0;
+    border-left: 4px solid #1bc7d1;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.booking-item strong {
+    color: #0b1672;
+}
+
+/* ============================================
+   ROOM DETAILS SECTION
+   (occupancy, free slots, calendar)
+   ============================================ */
+
+/* Occupancy colours */
 .high {
-    color: red;
+    color: white;
+    background: #c0392b;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-weight: bold;
 }
 
 .medium {
-    color: orange;
+    color: #0b1672;
+    background: #FEBE10;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-weight: bold;
 }
 
 .low {
-    color: green;
+    color: white;
+    background: #27ae60;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-weight: bold;
+}
+
+/* Occupancy row */
+.occupancy-row {
+    background: white;
+    border-radius: 8px;
+    padding: 10px 18px;
+    margin: 6px 0;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: 400px;
+}
+
+/* Free slot row */
+.slot-row {
+    background: white;
+    border-radius: 8px;
+    padding: 10px 18px;
+    margin: 6px 0;
+    border-left: 4px solid #27ae60;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    max-width: 400px;
+}
+
+/* ============================================
+   CALENDAR VIEW
+   ============================================ */
+
+.calendar-day {
+    background: white;
+    border-radius: 10px;
+    padding: 15px 20px;
+    margin: 10px 0;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    border-top: 4px solid #0b1672;
+    max-width: 500px;
+}
+
+.calendar-day strong {
+    color: #0b1672;
+    font-size: 15px;
+    display: block;
+    margin-bottom: 8px;
+}
+
+.calendar-booking {
+    background: #f0f4ff;
+    border-left: 3px solid #FEBE10;
+    padding: 5px 10px;
+    margin: 4px 0;
+    border-radius: 4px;
+    font-size: 14px;
+    color: #0b1672;
+}
+
+.calendar-empty {
+    color: #aaa;
+    font-style: italic;
+    font-size: 14px;
+}
+
+/* ============================================
+   FILTER RESULTS HEADING
+   ============================================ */
+
+h3 {
+    background: #FEBE10;
+    color: #0b1672;
+    display: inline-block;
+    padding: 5px 15px;
+    border-radius: 5px;
+    font-size: 15px;
+}
+
+/* ============================================
+   CANCEL LINK (edit booking page)
+   ============================================ */
+
+a[href="/"] {
+    display: inline-block;
+    margin-left: 10px;
+    padding: 8px 18px;
+    background: #aaa;
+    color: white;
+    border-radius: 5px;
+    text-decoration: none;
+    font-weight: bold;
+    font-size: 14px;
+    transition: background 0.3s ease;
+}
+
+a[href="/"]:hover {
+    background: #888;
+}
+
+/* ============================================
+   NO BOOKINGS / EMPTY STATES
+   ============================================ */
+
+p {
+    color: #666;
+    font-size: 14px;
+    margin: 5px 0;
+}
+
+em {
+    color: #0b1672;
+    font-weight: bold;
+    font-style: normal;
+    font-size: 14px;
+}
+
+/* ============================================
+   RESPONSIVE
+   ============================================ */
+
+@media (max-width: 768px) {
+    .page-content {
+        padding: 0 10px;
+    }
+
+    form {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .booking-item {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .occupancy-row,
+    .slot-row,
+    .calendar-day {
+        max-width: 100%;
+    }
 }

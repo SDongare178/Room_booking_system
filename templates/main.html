@@ -7,8 +7,8 @@
     </head>
     <body>
         <div id="login-box" hidden = "true">
-            Email:<input type="email" name="", id="email"/><br/>
-            Password:<input type="password" name="", id="password"/>
+            Email:<input type="email" name="email", id="email"/><br/>
+            Password:<input type="password" name="password", id="password"/>
             <button id="login">Login</button>
             <button id="sign-up">Sign Up</button>
         </div>
@@ -17,6 +17,7 @@
         <!-- if we have a logged in user show the user email address from the user
          -token object that was passed in , we will aslso show the user the documner that has a name and age-->
          {% if user_token %}
+         <div class="page-content">
             {% if error_message %}
                 <p style="color:red">{{ error_message }}</p>
             {% endif %}
@@ -24,9 +25,11 @@
             <h2>Filter by Day</h2>
             <form method="post" action="/filter-by-day">
                 <input type="date" name="date">
-                <button type="submit">Filter</button>
+                <button type="submit">Filter</button>   
             </form>
-
+            {% if selected_date %}
+                <h3>Filtered Results for {{ filtered_date }}</h3>
+            {% endif %}
 
             <h2>Add Room</h2>
             <form action="/add-room" method="post">
@@ -36,8 +39,11 @@
     
             
             <h2>Rooms Booking</h2>
+            {% if rooms|length == 0 %}
+                <p>No rooms available</p>
+            {% endif %}
             {% for room in rooms %}
-            <div>
+            <div class="room-card">
                 <a href="/room/{{ room._id }}">{{ room.name }}</a>
 
                 <!--book room -->
@@ -58,24 +64,26 @@
                 {% endif %}
                 <!-- booking for rooms-->
                 <div>
-                    <em>Bookings for this room:</em>
+                    <em> Your Bookings for this room:</em>
 
                     {% set found = false %}
                     {% for booking in bookings %}
-                        {% set day = day_map[booking.day_id|string] %}
+                        {% set day = day_map.get(booking.day_id|string) %}
+                        {% if day %}
                         {% if day.room_id|string == room._id|string %}
                             {% set found = true %}
                             
-                                <div>
+                                <div class="booking-item">
                                     {{ day.date }} : {{ booking.start_time }} - {{ booking.end_time }}
 
                                     <!-- EDIT BUTTON -->
+                                     {% if booking.user_id == user_token.user_id %}
                                     <form method="get" action="/edit-booking/{{ booking._id }}">
                                         <button type="submit">Edit</button>
                                     </form>
 
                                     <!-- DELETE BOOKING -->
-                                    {% if booking.user_id == user_token.user_id %}
+                    
                                     <form method="post" action="/delete-booking">
                                         <input type="hidden" name="booking_id" value="{{ booking._id }}">
                                         <button type="submit">Delete</button>
@@ -84,6 +92,7 @@
                                 </div>
                                 
                             {% endif %}
+                        {% endif %}    
                         {% endfor %}
                     {% if not found %}
                         <p>No bookings for this room</p>
@@ -100,14 +109,16 @@
                     <p>No bookings yet</p>
                 {% else %}
                     {% for booking in bookings %}
-                        {% set day = day_map[booking.day_id|string] %}
+                        {% set day = day_map.get(booking.day_id|string) %}
+                        {% if day %}
                         {% set room_name = room_map[day.room_id|string] %}
 
-                        <div>
+                        <div class="booking-item"> 
                             {{ room_name }} | 
                             {{ day.date }} | {{ booking.start_time }} - {{ booking.end_time }}
                             
                             {% if booking.user_id == user_token.user_id %}
+                            <strong>(Your Booking)</strong>
                             <form method="get" action="/edit-booking/{{ booking._id }}">
                                 <button>Edit</button>
                             </form>
@@ -119,6 +130,7 @@
                             </form>
                             {% endif %}
                             </div>
+                        {% endif %}    
                     {% endfor %}                        
                 {% endif %}       
                        
@@ -154,21 +166,21 @@
             {% endfor %}
             <h2>Calendar View (Next 5 Days)</h2>
 
-            {% for c in calendar %}
-                <div>
-                    <strong>{{ c.date }}</strong><br>
+            {% for index in calendar %}
+                <div class="calendar-day">
+                    <strong>{{ index.date }}</strong>
 
-                    {% if c.bookings %}
-                        {% for booking in c.bookings %}
-                            {{ booking }}<br>
+                    {% if index.bookings %}
+                        {% for booking in index.bookings %}
+                            <div class="calendar-booking">{{ booking }}</div>
                         {% endfor %}
                     {% else %}
-                        No bookings
+                        <span class="calendar-empty">No bookings</span>
                     {% endif %}
                 </div>
-                <hr>
             {% endfor %}    
-            {% endif %}    
+            {% endif %}
+        </div>        
         {% endif %}   
                 
     </body>
