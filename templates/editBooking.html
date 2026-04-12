@@ -7,25 +7,32 @@
 </head>
 <body>
     <div id="login-box" hidden="true">
-            Email:<input type="email" name="email" id="email"/><br/>
-            Password:<input type="password" name="password" id="password"/>
-            <button id="login">Login</button>
-            <button id="sign-up">Sign Up</button>
+        Email:<input type="email" name="email", id="email"/><br/>
+        Password:<input type="password" name="password", id="password"/>
+        <button id="login">Login</button>
+        <button id="sign-up">Sign Up</button>
     </div>
+    <div class="title-bar">
+        <a href="/" class="home-btn">Home</a>
+        <span>CPA Booking System</span>
+            
+     </div>
     <button id="sign-out" hidden="true">Sign Out</button>
+    
 
-    <h2>Edit Booking</h2>
 
-    <form method="post" action="/edit-booking">
-        <input type="hidden" name="booking_id" value="{{ booking._id }}">
+    <div class="page-content">
+        <h2>Edit Booking</h2>
 
-        <input type="date" name="date" value="{{ day.date }}" required>
-        <input type="time" name="start_time" value="{{ booking.start_time }}" required>
-        <input type="time" name="end_time" value="{{ booking.end_time }}" required>
+        <form method="post" action="/edit-booking">
+            <input type="hidden" name="booking_id" value="{{ booking._id }}">
+            <input type="date" name="date" value="{{ day.date }}" required>
+            <input type="time" name="start_time" min="09:00" max="18:00" step="3600" value="{{ booking.start_time }}" required>
+            <input type="time" name="end_time" min="09:00" max="18:00" step="3600" value="{{ booking.end_time }}" required>
 
-        <button type="submit">Update</button>
-        <a href="/">Cancel</a>
-    </form>
-
+            <button type="submit">Update</button>
+            <a href="/" class="cancel-btn">Cancel</a>
+        </form>
+    </div>    
 </body>
 </html>

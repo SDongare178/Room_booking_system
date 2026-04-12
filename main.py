@@ -30,6 +30,7 @@ app = FastAPI()
 #open up a database in MongoDB and open the collections we will need
 db = client["A1-3165686"]
 
+#create the followind tables in db
 rooms_collection = db["rooms"]
 days_collection = db["days"]
 bookings_collection = db["bookings"]
@@ -40,9 +41,6 @@ firebase_request_adapter = requests.Request()
 #define the static and directories
 app.mount('/static', StaticFiles(directory='static'), name='static')
 templates = Jinja2Templates(directory='templates')
-
-#function that we will use to retrieve and return the document that represents this user
-#by using the ID of the firebase credentials. this function assumes that the credential =s have been checked first
 
 #function that we will use to validate an id_token, will return the user_token if valid, None if not 
 def validateFirebaseToken(id_token):
@@ -58,27 +56,27 @@ def validateFirebaseToken(id_token):
     except ValueError as err:
         #dump this message to the console as it will be displayed on the template use for debugging Use for debugging but if you are 
         # building for production you should handle this more graefully
-        print(str(err))
+        print( str(err))
 
     #retutn the token to the caller
     return user_token
 
 
-def checkClash(day_id, start_time, end_time, ignore_booking_id=None):
+def checkClash(day_id, start_time, end_time, repeat_booking_id=None):
 
-    # convert input times
+    #convert time into datetime
     start = datetime.datetime.strptime(start_time, "%H:%M")
     end = datetime.datetime.strptime(end_time, "%H:%M")
 
-    # invalid time
+    #check for invalid 
     if start >= end:
         return True
 
     bookings = bookings_collection.find({"day_id": day_id})
 
     for booking in bookings:
-        # skip same booking when editing
-        if ignore_booking_id and str(booking["_id"]) == ignore_booking_id:
+        #skip same booking
+        if repeat_booking_id and str(booking["_id"]) == repeat_booking_id:
             continue
 
         start_present = datetime.datetime.strptime(booking["start_time"], "%H:%M")
@@ -111,9 +109,18 @@ async def root(request: Request):
     room_map = {str(room["_id"]): room["name"] for room in rooms}
     day_map = {str(day["_id"]): day for day in days}
 
-    bookings = []
-    if user_token:
-        bookings = list(bookings_collection.find({"user_id": user_token["user_id"]}).sort("start_time", 1))  
+
+    
+    bookings = list(bookings_collection.find(
+        {"user_id": user_token["user_id"]}
+        ))
+    
+    days_for_sort = list(days_collection.find())
+    day_map_sort = {str(day["_id"]): day for day in days_for_sort}
+    bookings.sort(key=lambda booking: (
+        day_map_sort.get(str(booking["day_id"]), {}).get("date", ""),
+        booking["start_time"]
+    ))
 
     return templates.TemplateResponse("main.html", {
         "request": request,
@@ -125,11 +132,7 @@ async def root(request: Request):
         "day_map": day_map,
         "error_message": None  
     })
-
-    #get the user document and render the template
-    
-
-#add in a second route to show us a form for updating the name and age of the user
+#method to add a new room to the database
 @app.post('/add-room', response_class=HTMLResponse)
 async def addRoom(request: Request):
     id_token = request.cookies.get('token')
@@ -151,8 +154,7 @@ async def addRoom(request: Request):
     room_map = {str(r["_id"]): r["name"] for r in rooms}
     day_map  = {str(d["_id"]): d for d in all_days}
     
-    
-    if rooms_collection.find_one({"name": room_name}):
+    def error(msg):
         return templates.TemplateResponse("main.html", {
             "request": request,
             "user_token": user_token,
@@ -161,8 +163,19 @@ async def addRoom(request: Request):
             "bookings": bookings,
             "room_map": room_map,
             "day_map": day_map,
-            "error_message": "A room with that name already exists."
+            "error_message": msg,
+            "this_room_id": None,
+            "occupancy": None,
+            "free_slot": None,
+            "calendar": None
         })
+    
+    if not room_name:
+        return error("Room name cannot be empty.")
+    
+    if rooms_collection.find_one({"name": {"$regex": f"^{room_name}$", "$options": "i"}}):
+        return error("Room already exists.")
+    
     
     rooms_collection.insert_one({
         "name": room_name,
@@ -172,6 +185,7 @@ async def addRoom(request: Request):
 
 #another version of the user route but this will accept a post request and will only redirect when finished
 
+#method to book a booking for available rooms
 @app.post('/book-room', response_class=RedirectResponse)
 async def bookRoom(request: Request):
     #there should be a token Validate it and if invalid then return to /
@@ -201,25 +215,32 @@ async def bookRoom(request: Request):
             "rooms": rooms,
             "days": all_days,
             "bookings": bookings,
-            "room_map": room_map,   
-            "day_map": day_map, 
-            "error_message": msg
+            "room_map": room_map,
+            "day_map": day_map,
+            "error_message": msg,
+            "this_room_id": None,
+            "occupancy": None,
+            "free_slot": None,
+            "calendar": None
         })
 
-    # Validate times
+    #time validations
     try:
         start = datetime.datetime.strptime(start_time, "%H:%M")
         end   = datetime.datetime.strptime(end_time,   "%H:%M")
     except ValueError:
-        return error("Invalid time format.")
+        return error("Invalid time format")
 
     if start >= end:
-        return error("Start time must be before end time.")
+        return error("Start time must be before end time")
 
     if start.hour < 9 or end.hour > 18 or (end.hour == 18 and end.minute > 0):
-        return error("Bookings must be between 09:00 and 18:00.")
+        return error("Bookings must be between 09:00 and 18:00")
 
-    # Get or create day
+    if date < str(datetime.date.today()):
+        return error("Cannot book past dates")
+
+    #get or create day if doesnt exist
     day = days_collection.find_one({"room_id": ObjectId(room_id), "date": date})
     if not day:
         day_id = days_collection.insert_one({
@@ -228,6 +249,7 @@ async def bookRoom(request: Request):
     else:
         day_id = day["_id"]
 
+    #calling method to check id clashes with other boooking
     if checkClash(day_id, start_time, end_time):
         return error("That time slot clashes with an existing booking. Please choose another time.")
 
@@ -238,11 +260,9 @@ async def bookRoom(request: Request):
         "end_time": end_time
     })
 
-    return RedirectResponse('/', status_code=status.HTTP_302_FOUND)
+    return RedirectResponse(f'/room/{room_id}', status_code=status.HTTP_302_FOUND)
     
-     
-
-
+#method to delete a room     
 @app.post("/delete-room")
 async def deleteRoom(request: Request):
     # Get user token
@@ -261,27 +281,24 @@ async def deleteRoom(request: Request):
     if not room:
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
-    # Check ownership
+    #if this is owner of the room thencontinue else root back
     if room["owner_id"] != user_token["user_id"]:
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
-    # Get all days for room
+    #get all days for room
     this_room_days = list(days_collection.find({"room_id": ObjectId(room_id)}))
 
-    # Check if any bookings exist
+    #if any booking exist
     for day in this_room_days:
         if bookings_collection.find_one({"day_id": day["_id"]}):
-            return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+            return RedirectResponse("/", status_code=status.HTTP_302_FOUND )
+             
 
-    # Delete room
+    #deletee room
     rooms_collection.delete_one({"_id": ObjectId(room_id)})
     days_collection.delete_many({"room_id": ObjectId(room_id)})
 
     return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
-
-
-
-
 
 
 ##delete booking
@@ -296,6 +313,7 @@ async def deleteBooking(request: Request):
 
 
     form = await request.form()
+    room_id = form.get('room_id')
     booking_id = form['booking_id']
 
     bookings_collection.delete_one({
@@ -303,7 +321,8 @@ async def deleteBooking(request: Request):
         "user_id": user_token["user_id"]
     })
     
-
+    if room_id:
+        return RedirectResponse(f"/room/{room_id}", status_code=status.HTTP_302_FOUND)
     return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
 ##edit bookings
@@ -324,10 +343,7 @@ async def editBooking(request: Request, booking_id: str):
     if not booking:
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
-    
-
     day = days_collection.find_one({"_id": booking["day_id"]})
-
 
     return templates.TemplateResponse("editBooking.html", {
         "request": request,
@@ -335,7 +351,7 @@ async def editBooking(request: Request, booking_id: str):
         "day": day
     })
 
-##booking udate
+##booking update
 @app.post("/edit-booking")
 async def postEditBooking(request: Request):
     #there should be a token Validate it and if invalid then return to /
@@ -364,8 +380,6 @@ async def postEditBooking(request: Request):
     if not day:
         return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
     
-    
-
     
     try:
         start = datetime.datetime.strptime(start_time, "%H:%M")
@@ -406,7 +420,10 @@ async def postEditBooking(request: Request):
             }
         }
     )
+    room_id = form.get('room_id')
 
+    if room_id:
+        return RedirectResponse(f"/room/{room_id}", status_code=status.HTTP_302_FOUND)
     return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
 
 
@@ -445,9 +462,12 @@ async def filterByDay(request: Request):
         "room_map": room_map,
         "day_map": day_map,
         "filtered_date": date,
-        "error_message": None
+        "error_message": None,
+        "this_room_id": None,
+        "occupancy": None,
+        "free_slot": None,
+        "calendar": None
     })
-
 
 #function to calculate 5 day occupancy
 def occupancyPercent(room_id):
@@ -456,8 +476,7 @@ def occupancyPercent(room_id):
     today = datetime.date.today()
 
     for i in range(5):
-        current_day = str(today + datetime.timedelta(days=i))
-        
+        current_day = str(today + datetime.timedelta(days=i)) 
 
         day = days_collection.find_one({
             "room_id": ObjectId(room_id),
@@ -475,7 +494,8 @@ def occupancyPercent(room_id):
 
                 total_minutes += (end_time - start_time).seconds / 60
 
-        occupancy = (total_minutes / 540) * 100
+        working_minutes = 9*60
+        occupancy = (total_minutes / working_minutes) * 100
 
         result.append({
             "date": current_day,
@@ -484,60 +504,8 @@ def occupancyPercent(room_id):
 
     return result
 
-@app.get("/room/{room_id}", response_class=HTMLResponse)
-async def roomDetails(request: Request, room_id: str):
 
-    id_token = request.cookies.get("token")
-    user_token = validateFirebaseToken(id_token)
-
-    if not user_token:
-        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
-    
-    rooms = list(rooms_collection.find())
-    room = (rooms_collection.find_one({"_id":ObjectId(room_id)}))
-    if not room:
-        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
-    
-    days = list(days_collection.find({"room_id": ObjectId(room_id)}))
-    day_id = [day["_id"] for day in days]
-
-    bookings = list(bookings_collection.find({
-        "day_id": {"$in" : day_id}
-        }))
-
-    
-    all_rooms = list(rooms_collection.find())
-    room_map = {str(r["_id"]): r["name"] for r in all_rooms}
-    
-    all_days = list(days_collection.find())
-    day_map = {str(day["_id"]): day for day in all_days}
-
-    bookings.sort(key=lambda booking: (day_map.get(str(booking["day_id"]), {}).get("date", ""),booking["start_time"]))    
-    
-
-    occupancy = occupancyPercent(room_id)
-    free_slot = freeSlot(room_id)
-    calendar = calendarView(room_id)
-
-
-
-    return templates.TemplateResponse("main.html", {
-        "request": request,
-        "user_token": user_token,
-        "rooms": rooms,
-        "room": room,
-        "days": days,
-        "bookings": bookings,
-        "room_map": room_map,
-        "day_map": day_map,
-        "this_room_id": room_id,
-        "occupancy": occupancy,
-        "free_slot": free_slot,
-        "calendar": calendar,
-        "error_message": None
-    })
-
-
+#freesolts available for next 5 days function
 def freeSlot(room_id):
     result = []
     today = datetime.date.today()
@@ -584,7 +552,7 @@ def freeSlot(room_id):
 
     return result
 
-
+#function for calender view
 def calendarView(room_id):
 
     result = []
@@ -605,8 +573,11 @@ def calendarView(room_id):
                 "day_id": day["_id"]
             }).sort("start_time", 1))
 
-            for b in bookings:
-                bookings_list.append(f"{b['start_time']} - {b['end_time']}")
+            for booking in bookings:
+                bookings_list.append({
+                    "start": booking['start_time'],
+                    "end": booking['end_time']
+                })
 
         result.append({
             "date": current_day,
@@ -615,7 +586,54 @@ def calendarView(room_id):
 
     return result
 
+#function of room details
+@app.get("/room/{room_id}", response_class=HTMLResponse)
+async def roomDetails(request: Request, room_id: str):
+
+    id_token = request.cookies.get("token")
+    user_token = validateFirebaseToken(id_token)
+
+    if not user_token:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+    
+    rooms = list(rooms_collection.find())
+    room = (rooms_collection.find_one({"_id":ObjectId(room_id)}))
+    if not room:
+        return RedirectResponse("/", status_code=status.HTTP_302_FOUND)
+    
+    days = list(days_collection.find({"room_id": ObjectId(room_id)}))
+    day_id = [day["_id"] for day in days]
+
+    bookings = list(bookings_collection.find({
+        "day_id": {"$in" : day_id}
+        }))
 
     
+    all_rooms = list(rooms_collection.find())
+    room_map = {str(r["_id"]): r["name"] for r in all_rooms}
+    
+    all_days = list(days_collection.find())
+    day_map = {str(day["_id"]): day for day in all_days}
 
+    bookings.sort(key=lambda booking: (day_map.get(str(booking["day_id"]), {}).get("date", ""),booking["start_time"]))    
+    
 
+    occupancy = occupancyPercent(room_id)
+    free_slot = freeSlot(room_id)
+    calendar = calendarView(room_id)
+
+    return templates.TemplateResponse("main.html", {
+        "request": request,
+        "user_token": user_token,
+        "rooms": rooms,
+        "room": room,
+        "days": days,
+        "bookings": bookings,
+        "room_map": room_map,
+        "day_map": day_map,
+        "this_room_id": room_id,
+        "occupancy": occupancy,
+        "free_slot": free_slot,
+        "calendar": calendar,
+        "error_message": None
+    })
