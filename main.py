@@ -12,7 +12,7 @@ from bson import ObjectId
 
 
 #connection string to out MongoDB Nosql database
-uri = "mongodb+srv://sudhanshdongare178_db_user:pjZRFup5KsigUq6@cluster0.7ubbhoc.mongodb.net/?appName=Cluster0"
+uri = ""#for mongodb connection add URI
 
 #create a new client and connect to the server
 client = MongoClient(uri, server_api=ServerApi('1'))
